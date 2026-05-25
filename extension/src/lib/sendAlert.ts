@@ -154,12 +154,27 @@ export function checkIfDup(message: AlertContent) {
     }
 
     if (new Date().getTime() - dupDate.getTime() < thirtySeconds) {
+      // compare ai alert text to last sent ai alert
+      if (message.alertType === AlertTypes.AI && message.inputText && lastAiText) {
+        // if text length is within 10 chars, consider it a dup
+        const delta = Math.abs(message.inputText.length - lastAiText.length);
+        if (delta < 10) {
+          return true;
+        } else {
+          lastAiText = message.inputText;
+          return false;
+        }
+      }
       return true
     } else {
       recentAlerts.delete(dupCheckString)
     }
   } else {
     recentAlerts.set(dupCheckString, new Date())
+    // save last ai alert text
+    if (message.alertType === AlertTypes.AI && message.inputText) {
+      lastAiText = message.inputText;
+    }
   }
 
   return false
@@ -167,7 +182,9 @@ export function checkIfDup(message: AlertContent) {
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
 let recentAlerts: Map<string, Date> = new Map()
+let lastAiText: string | undefined;
 
+// this resets recentAlerts every 24 hours, but probably not needed anymore - recentAlerts is never saved so it will not persist when background service worker shuts down
 setTimeout(() => {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
   recentAlerts = new Map()

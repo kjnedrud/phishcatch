@@ -133,7 +133,6 @@ function inputChangedTrigger(event: Event) {
 }
 
 async function sendAiInput(inputText: string) {
-  console.log('ai input detected:', inputText);
   const content = {
     inputText,
     url: await getSanitizedUrl(location.href),
