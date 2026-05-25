@@ -13,7 +13,7 @@
 // limitations under the License.
 
 import { getConfig } from '../config'
-import { AlertContent, AlertTypes } from '../types'
+import { AlertContent, AlertTypes, ChatgptData } from '../types'
 import { getUsernames } from './userInfo'
 import { getId } from './clientId'
 
@@ -27,6 +27,7 @@ interface Alert {
   suspectedHost?: string
   referrer?: string
   inputText?: string
+  inputData?: ChatgptData
   alertType: AlertTypes
 }
 
@@ -119,6 +120,8 @@ export async function createServerAlert(message: AlertContent) {
   // ai input text
   if (message.inputText) {
     data.inputText = message.inputText;
+  } else if (message.inputData) {
+    data.inputData = message.inputData;
   }
 
   const usernames = (await getUsernames()).map((username) => username.username)

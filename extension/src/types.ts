@@ -54,10 +54,16 @@ export interface PasswordContent {
   username?: string
 }
 
+export interface ChatgptData {
+  content_type: string
+  parts: (string | unknown)[]
+}
+
 export interface AiContent {
-  inputText: string
+  inputText?: string
+  inputData?: ChatgptData
   url: string
-  referrer: string
+  referrer?: string
   timestamp: number
 }
 
@@ -72,12 +78,13 @@ export enum AlertTypes {
 
 export interface AlertContent {
   url: string
-  referrer: string
+  referrer?: string
   timestamp: number
   alertType: AlertTypes
   associatedUsername?: string
   associatedHostname?: string
   inputText?: string
+  inputData?: ChatgptData
 }
 
 export interface UsernameContent {
