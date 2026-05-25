@@ -132,6 +132,63 @@ function inputChangedTrigger(event: Event) {
   }
 }
 
+async function sendAiInput(inputText: string) {
+  const content = {
+    inputText,
+    url: await getSanitizedUrl(location.href),
+    referrer: await getSanitizedUrl(document.referrer),
+    timestamp: new Date().getTime(),
+  };
+  chrome.runtime.sendMessage({
+    msgtype: 'ai',
+    content,
+  })
+}
+
+const debouncedSendAiInput = debounce(sendAiInput, 100)
+
+async function aIinputChangedTrigger(event: Event) {
+  const config = await getConfig()
+  const target = event.target as HTMLInputElement
+
+  // selectors to add to config:
+  // chatgpt uses div#prompt-textarea[contenteditable]
+  // also has a hidden textarea[name=prompt-textarea] fallback
+
+  if (target.matches(config.ai_input_selectors.join(', '))) {
+    // just getting text for now but could expand to check for images/files
+    const inputText = target.value || target.textContent;
+    debouncedSendAiInput(inputText)
+  }
+}
+
+function isSensitiveData(data: string) {
+  // dummy function - could also make this async and reach out to an api
+  return data.includes('password') || data.includes('secret');
+}
+
+// experimental paste handling: fires before input/change event, can block with preventDefault
+async function aIinputPasteTrigger(event: ClipboardEvent) {
+  // note: preventDefault will not work after an await, so we have to do it here in order to block pasting
+  event.preventDefault();
+  const config = await getConfig()
+  const selectorString = config.ai_input_selectors.join(', ');
+  const target = event.target as HTMLInputElement
+
+  if (target.matches(selectorString) || target.closest(selectorString)) {
+    // just handling text for now, but could expand to handle images/files
+    const pastedText = event.clipboardData?.getData('text');
+
+    if (pastedText && isSensitiveData(pastedText)) {
+      alert('Pasting sensitive data blocked');
+    } else {
+      // if not sensitive data, we need to manually recreate the paste event since we prevented default at the beginning
+      // this is deprecated but still supported - preserves undo/redo and cursor selection
+      document.execCommand('insertHTML', false, pastedText);
+    }
+  }
+}
+
 async function checkDomHash() {
   chrome.runtime.sendMessage({
     msgtype: 'domstring',
@@ -151,11 +208,18 @@ async function checkIfUrlBanned() {
 ready(() => {
   // eslint-disable-next-line @typescript-eslint/no-misused-promises
   setTimeout(async () => {
-    if ((await getDomainType(window.location.hostname)) === DomainType.ENTERPRISE) {
+    const domainType = await getDomainType(window.location.hostname);
+    if (domainType === DomainType.ENTERPRISE) {
       document.addEventListener('focusout', enterpriseFocusOutTrigger)
       document.addEventListener('keydown', entepriseFormSubmissionTrigger, true)
       void checkDomHash()
-    } else if ((await getDomainType(window.location.hostname)) === DomainType.DANGEROUS) {
+    } else if (domainType === DomainType.AI) {
+      // paste listener uses capture mode to ensure it runs first so we can cancel it
+      document.addEventListener('paste', aIinputPasteTrigger, true)
+      document.addEventListener('input', aIinputChangedTrigger, false)
+      // TODO: add ai_form_selectors to config, listen for submit?
+      // or just use .closest('form')
+    } else if (domainType === DomainType.DANGEROUS) {
       document.addEventListener('input', inputChangedTrigger, false)
       void checkDomHash()
     }

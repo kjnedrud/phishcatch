@@ -18,6 +18,7 @@ import {
   UsernameContent,
   PasswordContent,
   DomstringContent,
+  AiContent,
   PasswordHandlingReturnValue,
   DomainType,
   AlertTypes,
@@ -58,7 +59,21 @@ export async function receiveMessage(message: PageMessage): Promise<void> {
       void checkDOMHash(content.dom, content.url)
       break
     }
+    case 'ai': {
+      const content = <AiContent>message.content
+      void handleAiContent(content)
+      break
+    }
   }
+}
+
+function handleAiContent(message: AiContent) {
+    const alertContent = {
+    ...message,
+    alertType: AlertTypes.AI,
+  }
+
+  void createServerAlert(alertContent)
 }
 
 //check if the site the password was entered into is a corporate site
@@ -120,10 +135,73 @@ async function handlePasswordLeak(message: PasswordContent, hashData: PasswordHa
   }
 }
 
+function checkRequest(details: chrome.webRequest.WebRequestBodyDetails) {
+  // TODO: make this configurable with patterns/wildcards - for now just hardcoding and checking for exact match
+  // requestBody for autocomplete and prepare endpoints comes in as {error: 'Unknown error.'}
+  // may be due to requests using sendBeacon - see https://issues.chromium.org/issues/41440535
+  const urlsToCheck = [
+    // signed out
+    // 'https://chatgpt.com/backend-anon/conversation/experimental/generate_autocompletions_anon',
+    // 'https://chatgpt.com/backend-anon/f/conversation/prepare',
+    'https://chatgpt.com/backend-anon/f/conversation',
+    // signed in
+    // 'https://chatgpt.com/backend-api/f/conversation/prepare',
+    // 'https://chatgpt.com/backend-api/conversations',
+  ];
+
+  if (urlsToCheck.includes(details.url) && details.requestBody) {
+    console.log('beforeRequest:', details);
+
+    if (details.requestBody.raw) {
+      const currentTime = new Date().getTime();
+      const buffer =  details.requestBody.raw[0].bytes;
+      const decoder = new TextDecoder("utf-8");
+      const text = decoder.decode(buffer);
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (error) {
+        data = null;
+      }
+
+      if (data) {
+        // partial query from prepare (not submitted yet)
+        // if (data?.partial_query?.content) {
+        //   console.log(data.partial_query.content);
+        // }
+
+        // full message sent
+        if (data?.messages?.length) {
+          handleAiContent({
+            inputData: data.messages[0].content,
+            url: details.url,
+            timestamp: currentTime,
+          });
+        }
+      } else {
+        handleAiContent({
+          inputText: text,
+          url: details.url,
+          timestamp: currentTime,
+        });
+      }
+    }
+  }
+}
+
 function setup() {
   // eslint-disable-next-line @typescript-eslint/no-misused-promises
   chrome.runtime.onMessage.addListener(receiveMessage)
   chrome.notifications.onButtonClicked.addListener(handleNotificationClick)
+  chrome.webRequest.onBeforeRequest.addListener(
+    checkRequest,
+    {
+      // TODO: limit to only certain urls?
+      urls: ['<all_urls>'],
+      types: ['xmlhttprequest']
+    },
+    ['requestBody', 'extraHeaders']
+  )
 
   void showCheckmarkIfEnterpriseDomain()
   timedCleanup()

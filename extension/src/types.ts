@@ -17,6 +17,8 @@ export interface Prefs {
   display_reuse_alerts: boolean
   enable_debug_gui: boolean
   enterprise_domains: string[]
+  ai_domains: string[]
+  ai_input_selectors: string[]
   expire_hash_on_use: boolean
   faq_link: string | null
   hash_truncation_amount: number
@@ -39,8 +41,8 @@ export enum UrlSanitizationEnum {
 }
 
 export interface PageMessage {
-  msgtype: 'username' | 'password' | 'debug' | 'domstring'
-  content: PasswordContent | UsernameContent | DomstringContent | string
+  msgtype: 'username' | 'password' | 'debug' | 'domstring' | 'ai'
+  content: PasswordContent | UsernameContent | DomstringContent | AiContent | string
 }
 
 export interface PasswordContent {
@@ -52,21 +54,37 @@ export interface PasswordContent {
   username?: string
 }
 
+export interface ChatgptData {
+  content_type: string
+  parts: (string | unknown)[]
+}
+
+export interface AiContent {
+  inputText?: string
+  inputData?: ChatgptData
+  url: string
+  referrer?: string
+  timestamp: number
+}
+
 export enum AlertTypes {
   REUSE = 'reuse',
   DOMHASH = 'domhash',
   USERREPORT = 'userreport',
   FALSEPOSITIVE = 'falsepositive',
   PERSONALPASSWORD = 'personalpassword',
+  AI = 'ai',
 }
 
 export interface AlertContent {
   url: string
-  referrer: string
+  referrer?: string
   timestamp: number
   alertType: AlertTypes
   associatedUsername?: string
   associatedHostname?: string
+  inputText?: string
+  inputData?: ChatgptData
 }
 
 export interface UsernameContent {
@@ -130,6 +148,7 @@ export enum PasswordHandlingReturnValue {
 
 export enum DomainType {
   ENTERPRISE = 'ENTERPRISE',
+  AI = 'AI',
   IGNORED = 'IGNORED',
   DANGEROUS = 'DANGEROUS',
 }
